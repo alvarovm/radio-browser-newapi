@@ -24,6 +24,7 @@ from radio_station import RadioStation
 from feed import Feed
 from feed import FeedAction
 from feed import FeedStationAction
+from radio_browser_api import RadioBrowserAPI
 
 from constants import _Const
 CONST = _Const()
@@ -129,8 +130,46 @@ class FeedBoard(Feed):
         self.handler = BoardHandler()
         self.cache_dir = cache_dir
         self.filename = os.path.join(self.cache_dir, "board.xml")
-        self.uri = CONST.BOARD_ROOT + "xml/stations"
+        self.uri = "https://all.api.radio-browser.info"
         self.status_change_handler = status_change_handler
+        self.api = RadioBrowserAPI()
+
+    @staticmethod
+    def station_from_api(data):
+        station = RadioStation()
+        station.type = "Board"
+        station.id = data.get("stationuuid") or ""
+        station.server_name = data.get("name") or ""
+        station.listen_url = data.get("url_resolved") or data.get("url") or ""
+        station.genre = data.get("tags") or ""
+        station.language = data.get("language") or ""
+        station.country = data.get("country") or ""
+        station.votes = str(data.get("votes") or 0)
+        station.negativevotes = ""
+        station.homepage = data.get("homepage") or ""
+        station.icon_src = data.get("favicon") or ""
+        station.bitrate = str(data.get("bitrate") or 0)
+        station.server_type = data.get("codec") or ""
+        station.clickcount = str(data.get("clickcount") or 0)
+        return station
+
+    def entries(self):
+        if not self.loaded:
+            self.handler.entries = [self.station_from_api(item) for item in
+                                    self.api.get("/json/stations/topclick/500")]
+            self.loaded = True
+        return self.handler.entries
+
+    def download(self):
+        try:
+            entries = [self.station_from_api(item) for item in
+                       self.api.get("/json/stations/topclick/500")]
+        except Exception as error:
+            print("Radio Browser refresh failed:", error)
+            return False
+        self.handler.entries = entries
+        self.loaded = True
+        return True
 
     def name(self):
         return "Board"
@@ -142,13 +181,8 @@ class FeedBoard(Feed):
         return "http://www.radio-browser.info"
 
     def search(self, term):
-        foundEntries = []
-
-        for entry in self.entries():
-            if entry.server_name.lower().find(term.lower()) >= 0:
-                foundEntries.append(entry)
-
-        return foundEntries
+        results = self.api.get("/json/stations/search", {"name": term, "limit": 500})
+        return [self.station_from_api(item) for item in results]
 
     """ vote for station on board """
 
@@ -249,12 +283,9 @@ class FeedBoard(Feed):
         dialog.destroy()
 
     def get_feed_actions(self):
-        actions = []
-        actions.append(FeedAction(self, _("Post new station"), self.post_new_station))
-        return actions
+        # The legacy posting endpoint is no longer supported.
+        return []
 
     def get_station_actions(self):
-        actions = []
-        actions.append(FeedStationAction(self, _("Vote for station"), self.vote_station))
-        actions.append(FeedStationAction(self, _("Station is broken"), self.bad_station))
-        return actions
+        # Legacy voting and broken-station endpoints use obsolete numeric IDs.
+        return []
