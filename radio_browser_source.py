@@ -214,6 +214,11 @@ class RadioBrowserSource(RB.StreamingSource):
             self.notebook = ui.get_object('notebook')
             ui.connect_signals(self)
 
+            if stations_box is not None:
+                stations_page = self.notebook.page_num(stations_box)
+                if stations_page >= 0:
+                    self.notebook.remove_page(stations_page)
+
             self.pack_start(self.notebook, True, True, 0)
             self.notebook.show_all()
             self.icon_view_container.hide()
